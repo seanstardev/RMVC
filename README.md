@@ -1,71 +1,178 @@
 # RMVC
 
-**Readable, navigable, compiler-checked application workflows.**
+**A C# framework for applications you can still understand, change and own years later.**
 
-RMVC is a small MVC framework for C# applications. It puts application decisions in
-explicit commands, keeps state and external services behind clear boundaries, and
-lets your views own presentation.
+[Try it](#get-started-a-complete-counter) · [Guide for coding agents](AGENTS.md) · [NuGet](https://www.nuget.org/packages/seanstardev.RMVC/3.2.0) · [Release notes](Release/README.md) · [MIT](LICENSE)
 
-An operation has a route you can follow: a view raises an event, a mediator submits
-a command, and that command coordinates the models, proxies and presentation it
-needs. The calls and payloads are typed. Your IDE can take you through the journey.
-Work can also start from a model's meaningful state change or a host entry point;
-application operations remain explicit whichever direction they originate from.
+## When AI writes faster than I can review
 
-[Why RMVC?](#what-makes-rmvc-different) · [Quickstart](#get-started-a-complete-counter) ·
-[Command composition](#compose-workflows-from-reusable-commands) · [Lifecycle](#lifecycles-and-boundaries-are-explicit)
+A coding agent has rebuilt your catalogue editor. The new screen looks excellent.
+You have one question before you merge it.
 
-![RMVC actors connected through explicit, typed calls](assets/readme/actors.svg)
+**Can an invalid catalogue overwrite the last good one?**
+
+In RMVC, start with the command that imports a catalogue. Follow the calls that
+read the file, decide whether it’s acceptable and authorise a write. Then check
+what the validator accepts and what the storage code actually does on failure.
+You have a route through the change, even if you didn’t write it.
+
+Now imagine the agent is unavailable for a week. You need to add a preview,
+replace the file reader and change the conditions for saving. The same route
+tells you where to make those changes yourself. You don’t need the conversation
+that produced the code.
 
 ## What makes RMVC different?
 
-- **Commands are where actors meet.** Framework actor lookup is available inside
-  commands. Models and mediators submit operations; the facade declares the
-  application and exposes entry points. Coordination has a clear home.
-- **Your `CommandBase` defines the application's vocabulary.** Give your commands
-  named, typed accessors for the capabilities they use. Concrete operations then
-  read as application behaviour, with their dependencies one navigation step away.
-- **Commands are reusable building blocks.** Run a command as an independent
-  operation or await it inside another command. Nested work shares the root's
-  error history, cooperative cancellation and progress context.
-- **Presentation and integration boundaries are replaceable.** Keep the contracts;
-  supply different views and proxies for another environment. The application
-  decisions do not need to move into the new UI framework.
+### Read a workflow from top to bottom
 
-RMVC can sit alongside MVVM presentation and has also been used with Unity's
-component model. MVVM can handle presentation and binding while RMVC structures
-application operations; these responsibilities can coexist.
+![ImportCatalogueCmd awaits ReadCatalogueCmd, ValidateCatalogueCmd and SaveCatalogueCmd. The children share progress, cancellation and error history.](assets/readme/commands.svg)
 
-## A few actors, with distinct jobs
+Here’s the body of an illustrative import command. The three child commands and
+their result types belong to the application.
 
-| Part | Responsibility |
+```csharp
+protected override async Task<RVoid> Run()
+{
+    var catalogue = await Execute(new ReadCatalogueCmd(source));
+    if (ErrorOrAbort)
+        return await Complete();
+
+    var review = await Execute(new ValidateCatalogueCmd(catalogue));
+    if (ErrorOrAbort || !review.Accepted)
+        return await Complete();
+
+    await Execute(new SaveCatalogueCmd(catalogue));
+    return await Complete();
+}
+```
+
+A rejected catalogue is a valid business outcome. A failed read or cancelled
+operation is a different outcome. Both stop this route before it reaches Save.
+The storage implementation still owns safe replacement of the previous file.
+
+Want a **preview**? Reuse Read and Validate, then present the findings. Want a
+**nightly check**? Run the same two operations from a headless host. Neither
+workflow needs a second implementation of the validation rules.
+
+- **Composition.** A command can run on its own or as an awaited step in a larger
+  operation. Each invocation gets a fresh instance.
+- **Progress.** A parent can allocate a share of its progress to each child.
+  Each child can divide its share among its own steps.
+- **Failure and cancellation.** Awaited children share their root’s error history
+  and cooperative cancellation. Check `ErrorOrAbort` before trusting a result.
+- **Concurrency.** Independent commands can overlap. If two operations publish to
+  the same catalogue, both can declare the same [command lock](#optional-coordination-between-commands).
+  Recheck the target version once the lock is held. Other work can continue.
+
+### Give each part a job it can do on its own
+
+![The view reports input and renders results. A mediator submits commands and relays presentation calls. Commands coordinate models and proxies.](assets/readme/actors.svg)
+
+| When you need to… | Start here |
 | --- | --- |
-| **Facade** | Registers the application's models and mediators and creates its initialisation command. Public entry points submit commands. |
-| **Model** | Owns application state and rules. Use `RModel`, or implement `IRModel` when adapting an existing class. |
-| **Proxy** | A model that provides access to an external capability: a database, filesystem, service or native library. There is no separate `RProxy` base. |
-| **Command** | Coordinates an application operation through typed actor access. Commands can take input and return typed results. |
-| **Mediator** | Connects an attached object's contract to commands and exposes typed presentation methods. It does not own application state. |
-| **View** | Implements its contract and owns UI components, rendering, local interaction and UI-thread dispatch. |
-| **Shell** | Supplies host capabilities and decisions, and observes lifecycle state. Every application supplies one, including a non-interactive host. |
+| Change which edits are valid | The **model** owns domain state and rules. |
+| Read a different file format or call a service | A **proxy** adapts the external system. In RMVC this is a model role. |
+| Decide whether to save, ask for review or stop | A **command** coordinates those decisions. |
+| Connect a user action to a command | A **mediator** listens to a typed contract and forwards results. |
+| Redesign a screen | The **view** owns its controls, interaction and rendering. |
+| Add a capability or another application | The **facade** registers actors and exposes deliberate entry points. |
+| Supply host behaviour, including a headless policy | The **shell** handles host interaction and observes lifecycle changes. |
 
-A mediator can exist before its view. That distinction is useful during development,
-for delayed UI creation, and when the same application supports different forms of
-presentation. Mediators are not limited to visual objects; their attachment is defined
-by an `IRContract` interface.
+Framework actor lookup belongs to commands. An application can give them a shared
+`CommandBase` with named, typed accessors such as `Catalogue`, `Storage` and
+`ReviewMediator`. Follow those names in your IDE. The model can make decisions
+without knowing which window is open. The view can handle a complex drag without
+knowing how a catalogue is stored.
 
-A view can own a sophisticated set of grids, editors, repeated cards and local
-interactions behind one contract. Its components can coordinate locally; application
-actions cross the contract into commands. Commands supply meaningful information and
-requests, while the view chooses how to present them. `RModel` can likewise initiate
-follow-up commands when its own state changes; models need not be passive containers.
+**Pass stable facts between them.** If a user approves revision 42, carry that
+revision and an owned snapshot of the approved edits in an immutable data transfer
+object (DTO). A later selection change must never alter what Save receives.
+RMVC leaves ownership of that snapshot to your application.
+
+### Build for the day a technology disappears
+
+My first encounter with this problem was building large Flash applications.
+PureMVC influenced how I think about independent components. Losing a platform
+made me ask a longer-term question. How much of an application could I keep if
+I had to replace everything the user could see?
+
+| Change | What survives | What you supply |
+| --- | --- | --- |
+| Move a desktop simulation to a browser | The feeding rules and commands | A compatible runtime and a connection to the browser view |
+| Replace a Windows Forms editor with Avalonia | Its edit contract, model and undo logic | New controls, drag feedback and UI dispatch |
+| Run a validation job without a window | The validation workflow | A shell with explicit unattended decisions and a way to report results |
+| Replace local storage with a service | The operation and its data contract | A proxy selected when composing the app, with appropriate failure handling |
+
+These are design choices you can make with the C# library. It targets **.NET Standard 2.0** and has no UI framework dependency. It can sit alongside MVVM.
+A platform change still needs integration work and tests on that platform.
+
+### Let an application become part of another one
+
+In Atlas, an Internet Archive tool can run on its own or sit beside Workbench.
+When the tool needs account settings, it can run a local command on its own.
+Inside Atlas it asks its parent to open the shared settings. The tool has no
+reason to know how to find a button in the parent window.
+
+![Standalone and hosted routes to opening account settings](assets/readme/composition.svg)
+
+RMVC supports both directions. A child can ask its immediate parent for a typed
+capability. A parent can use a registered bridge to submit work to a direct child.
+The destination owns the new operation. Its actors stay private.
+
+Sharing a service is a separate choice. In Atlas the host can own a single Relay
+instance and lend it to modules. Closing one borrower must leave the others
+connected. A standalone tool can own and clean up its own instance.
+
+## Working with a coding agent
+
+Point your agent to [AGENTS.md](AGENTS.md), or include the relevant guidance
+in your application’s own instructions. It works independently of this repository.
+Give the agent a behaviour to preserve.
+
+> Add a preview to catalogue import. Reuse the existing reader and validator.
+> Preview must never write. Show me where that guarantee lives, prove it with a
+> failing input and list any change to the save path.
+
+You can delegate a model, a proxy or a complete screen. Agree on the contract
+and let different contributors work behind it. Review the command chain first,
+then the behaviour on either side. A validator that now accepts every file can
+break the application without changing a single command.
+
+**When you take over**, open the facade to see what’s available. Follow the
+import command to change the order of work. Open the validator to change a rule.
+Add a proxy and register it to support another source. Those are also the places
+to leave the tests and explanations the next contributor will need.
+
+## Is RMVC a good fit?
+
+I’d use it for applications with workflows that span several components, multiple
+hosts, or rules I expect to maintain through several generations of UI. For a
+short-lived screen with a few local interactions, the extra wiring may cost more
+than it saves.
+
+- C# checks the calls. Registration, unique actor matches and attachment still
+  need runtime checks. The framework cannot police arbitrary dependencies you add.
+- Pure rules can be unit tested directly. Isolating a command can require a real
+  facade, registrations and a shell. There is no turnkey test host or in-process
+  runtime reset. Better support for unit and integration tests is a goal.
+- Select different proxy implementations at setup. Live replacement of an active
+  proxy with work in flight remains an open design problem.
 
 ## Get started: a complete counter
 
-This example uses the **current repository API**. The library targets **.NET Standard
-2.0**; this runnable console host uses the .NET 9 SDK. Published packages and older
-sample projects may use an earlier API.
+Install the published package in a compatible project with
+`dotnet add package seanstardev.RMVC --version 3.2.0`.
 
-From a checkout of this repository:
+The small example below makes the wiring visible. Start with one command, then
+compose it twice without editing the view or model. The repository checks both
+variations. Older sample projects still need updating to the current API.
+
+<details>
+<summary><strong>Run the counter and compose two commands</strong> · .NET 9 SDK</summary>
+
+From the repository root, create a console host alongside the checkout. The
+following commands reference the local framework source. Use this reference
+instead of adding the package to the same project.
 
 ```sh
 dotnet new console --name CounterDemo --output ../RMVC.CounterDemo --framework net9.0
@@ -210,7 +317,7 @@ sealed class ConsoleShell : IRShell
 }
 ```
 
-Run it:
+Run the console host.
 
 ```sh
 dotnet run --project ../RMVC.CounterDemo/CounterDemo.csproj
@@ -221,14 +328,9 @@ Initialisation runs in the background, and ordinary command submissions wait unt
 it succeeds. Presentation may be prepared before view attachment. In a GUI,
 register/unregister the view at the appropriate points in the host's lifecycle.
 
-## Compose workflows from reusable commands
+### Compose workflows from reusable commands
 
-A command is a useful unit of behaviour in its own right. Larger operations can reuse
-those units as awaited children, including children that themselves compose commands.
-
-![A root operation composed from awaited command building blocks](assets/readme/commands.svg)
-
-For example, add this class to `CounterApp.cs`:
+Add this class to the end of `CounterApp.cs`.
 
 <!-- quickstart:IncrementTwiceCmd.cs -->
 ```csharp
@@ -251,6 +353,13 @@ view action now runs the composed operation. Each child contributes up to half o
 its parent's progress. Commands can also return a `TResult`, which a parent receives
 from `await Execute(...)`.
 
+</details>
+
+## Implementation notes
+
+<details>
+<summary>Execution, cancellation and thread safety</summary>
+
 Prefer **one root command per initiating event**. Within a command, awaited children
 share its execution context. Separate `Execute(...)` calls from a mediator, model or
 facade submit independent work and can overlap; they do not form an implicit queue.
@@ -268,11 +377,18 @@ Do not mechanically return at the start of every command when abort is set. Iden
 The counter uses atomic reads/increments for that reason. Real views own their UI
 thread; proxies and models own the concurrency requirements of their resources.
 
-## Optional coordination between commands
+</details>
 
-Most applications do not need command locks. When several commands must coordinate access to related state, an application can register a meaningful gate.
+### Optional coordination between commands
 
-Place its empty type in the application's `Rmvc/Lock` folder:
+<details>
+<summary>Register and declare a command lock</summary>
+
+Suppose Import and Restore can both publish a catalogue. Put the lock on the
+short publication operations so that validation and user review can proceed
+independently. Each operation must check the current version before writing.
+
+Give the shared resource a lock type.
 
 ```csharp
 internal sealed class CataloguePublicationLock : IRCommandLock
@@ -280,21 +396,21 @@ internal sealed class CataloguePublicationLock : IRCommandLock
 }
 ```
 
-Register it on the application facade:
+Register a single instance on the application facade.
 
 ```csharp
 protected override IRCommandLock[] RegisterCommandLocks()
     => [ new CataloguePublicationLock() ];
 ```
 
-An application `CommandBase` can expose a named accessor:
+An application `CommandBase` can expose a named accessor.
 
 ```csharp
 protected CataloguePublicationLock CataloguePublicationLock
     => base.Lock<CataloguePublicationLock>();
 ```
 
-Each participating command declares its own requirements:
+Each participating command declares its own requirements.
 
 ```csharp
 protected override IRCommandLock[] GetLocks()
@@ -313,7 +429,10 @@ A detected circular wait produces an unhandled `RCommandLockCycleException`. The
 
 See the [3.2.0 release notes](Release/3.2.0.md) for details.
 
-## Keep user journeys separate from running work
+</details>
+
+<details>
+<summary>Review screens, startup, attachment and shutdown</summary>
 
 A command can load data, update models and populate a review screen, then finish.
 The user may spend minutes reviewing it. Save or Cancel is a later event that submits
@@ -334,7 +453,7 @@ decision holds its command until answered. Async-only hosts should supply an
 application-specific async capability rather than blocking their event loop to
 imitate a synchronous prompt.
 
-## Lifecycles and boundaries are explicit
+### Lifecycles and boundaries are explicit
 
 - **Create once.** `RFacade.Create<TFacade>(shell)` registers actors and starts
   initialisation. Ordinary roots wait for success. A second creation attempt throws,
@@ -362,46 +481,12 @@ rejected from that root. Do not await the static facade method from inside a com
 A registered mediator can still have no attached view. Actor registration,
 presentation readiness and external-resource readiness are different facts.
 
-## Built for an application that outlives its first platform
-
-A language, runtime or UI platform can disappear. RMVC treats that possibility as an
-architectural assumption: preserve understandable application decisions, contracts
-and workflows when the original technology is replaced.
-
-Views and proxies are the environmental boundaries. Expect to replace their concrete
-implementations when changing hosts; preserve well-designed contracts, application
-state and operations wherever possible. The C# library itself has no UI-framework
-dependency. Portability is a design constraint, beyond the choice of target framework:
-core mechanisms should have credible equivalents in other major languages, with
-recognisable responsibilities and control flow to support knowledge transfer.
-
-The aim is to support an application's evolution from an interactive research project
-to a deployed GUI, an automated workflow or a headless service. Those forms can share
-application operations while supplying different presentation and host policies.
-This repository supplies the C# implementation targeting `.NET Standard 2.0`; it does
-not promise maintained ports or verified integrations on every platform.
-
-`IRModel` gives existing classes an adaptation route: implement `Cleanup()`, establish
-clear contracts and migrate a complete operation. The work still includes untangling
-the application's existing boundaries; incremental adoption is an option to evaluate,
-not a promise of effortless integration.
+</details>
 
 ## Source and next steps
 
-See the [release notes](Release/README.md) for version-specific changes and
-compatibility information.
-
-The [core library](RMVC) is small enough to explore directly. Start with
-[`RCommandBase`](RMVC/RCommandBase.cs), [`RFacade`](RMVC/RFacade.cs) and
-[`RMediator`](RMVC/RMediator.cs). A good next exercise is replacing the console view
-while preserving the application's contracts, model and commands.
-
-For human developers and coding assistants alike: before extending an RMVC application,
-read its `CommandBase`, facade registrations and actor contracts. They describe the
-capabilities and boundaries through which the next operation should be expressed.
-
-The [README verification](Tests/RMVC.ReadmeChecks/verify.py) builds and runs the code
-on this page, including the composed-command variation. Existing repository samples
-await migration to the current API; use this quickstart as the starting reference.
+- Follow [command execution](RMVC/RCommandBase.cs), [facade registration](RMVC/RFacade.cs), [view attachment](RMVC/RMediator.cs) and [bridging](RMVC/RBridge.cs).
+- Run `python Tests/RMVC.ReadmeChecks/verify.py` from the repository root with Python 3, a .NET 9 SDK and runtime to [check the two counter journeys](Tests/RMVC.ReadmeChecks/verify.py).
+- See the [release history](Release/README.md) for API changes. Contributions and reports of real migrations are welcome.
 
 [MIT licensed](LICENSE).

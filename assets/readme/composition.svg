@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 485" width="1160" height="485" role="img" aria-labelledby="title desc">
+<title id="title">One application, two ways to run it</title><desc id="desc">A standalone module runs a settings command locally. Hosted as a direct child, it requests account settings through a parent capability. The parent facade starts the operation in its own scope.</desc>
+<defs><marker id="tip0" viewBox="0 0 10 10" refX="9" refY="5" orient="auto" markerWidth="5" markerHeight="5"><path d="M0 0L10 5 0 10Z" fill="#103c34"/></marker><marker id="tip1" viewBox="0 0 10 10" refX="9" refY="5" orient="auto" markerWidth="5" markerHeight="5"><path d="M0 0L10 5 0 10Z" fill="#b53b16"/></marker><marker id="tip2" viewBox="0 0 10 10" refX="9" refY="5" orient="auto" markerWidth="5" markerHeight="5"><path d="M0 0L10 5 0 10Z" fill="#174e91"/></marker></defs>
+<rect width="1160" height="485" rx="14" fill="#faf9f4"/><g font-family="Segoe UI,Arial,sans-serif" fill="#103c34" text-anchor="middle">
+<text x="580" y="52" font-size="34" font-weight="700" fill="#103c34">Who opens account settings?</text>
+<text x="580" y="88" font-size="21" font-weight="400" fill="#103c34">The same module can run on its own or inside another application.</text>
+<rect x="26" y="124" width="519" height="319" rx="12" fill="#e4f0e6" stroke="none" stroke-width="1.6"/>
+<rect x="565" y="124" width="569" height="319" rx="12" fill="#fbeada" stroke="none" stroke-width="1.6"/>
+<text x="285" y="160" font-size="17" font-weight="700" fill="#103c34">STANDALONE</text>
+<text x="850" y="160" font-size="17" font-weight="700" fill="#b53b16">HOSTED AS A CHILD</text>
+<rect x="93" y="182" width="384" height="61" rx="12" fill="#103c34" stroke="none" stroke-width="1.6"/>
+<text x="285" y="220" font-size="22" font-weight="600" fill="white">Module · OpenSourceCmd</text>
+<path d="M285 243V340" stroke="#103c34" stroke-width="2.8" fill="none" marker-end="url(#tip0)"/>
+<rect x="658" y="182" width="384" height="61" rx="12" fill="#103c34" stroke="none" stroke-width="1.6"/>
+<text x="850" y="220" font-size="22" font-weight="600" fill="white">Module · OpenSourceCmd</text>
+<path d="M850 243V340" stroke="#103c34" stroke-width="2.8" fill="none" marker-end="url(#tip0)"/>
+<text x="187" y="295" font-size="17" font-weight="600" fill="#103c34">Await locally</text>
+<text x="740" y="295" font-size="17" font-weight="600" fill="#103c34">Parent contract</text>
+<rect x="78" y="342" width="414" height="74" rx="12" fill="white" stroke="#86ac9f" stroke-width="1.6"/>
+<text x="285" y="372" font-size="21" font-weight="700" fill="#103c34">Module · SetSettingsCmd</text>
+<text x="285" y="397" font-size="17" font-weight="400" fill="#103c34">The module handles settings.</text>
+<rect x="624" y="342" width="452" height="74" rx="12" fill="white" stroke="#e2ae86" stroke-width="1.6"/>
+<text x="850" y="372" font-size="21" font-weight="700" fill="#103c34">Parent · SetSettingsCmd</text>
+<text x="850" y="397" font-size="17" font-weight="400" fill="#103c34">The host handles settings.</text>
+</g></svg>
