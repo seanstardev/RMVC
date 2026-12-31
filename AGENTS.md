@@ -9,6 +9,26 @@ layout, test conventions and supported targets. The example names are illustrati
 has never seen this conversation should be able to locate the decision, change
 one rule, replace one integration and verify the result.
 
+## Before adding a file
+
+Use these defaults for a split C# application. Follow established host conventions
+where they differ. RMVC does not enforce filenames or folders at runtime.
+
+| Responsibility | Where to start |
+| --- | --- |
+| Application entry points | Keep `Facade.cs` and `CommandBase.cs` at the core project root. Keep the shell and composition `MainView.cs` at their owning UI project roots. |
+| Command | Place `InitialiseCmd`, startup and shutdown directly under `Rmvc/Command`. Group ordinary commands by journey, for example `Rmvc/Command/Import/ReadCatalogueCmd.cs`. |
+| View and mediator | Pair `Shared/Contract/View/IImportView.cs` with `Rmvc/Mediator/ImportMediator.cs` and the host’s `View/Import/ImportView.cs`. Keep **View** on both the interface and implementation. Use `ImportEvt` for an application event. |
+| Model or proxy | Keep `CatalogueModel` and `FileProxy` under `Rmvc/Model` and `Rmvc/Proxy`. Give each a matching interface in `Rmvc/Contract/Model` or `Rmvc/Contract/Proxy`. Keep it current even when commands use concrete lookup. |
+| Data crossing a contract | End named payloads with **Dto**, including internal records and structs. Group them under `Rmvc/Dto/Import` or, for host-facing data, `Shared/Dto/Import`. Keep mutable working state private. |
+| Supporting code | Put a static utility such as `PaletteUtil.cs` in the owner’s `Util` folder. Use `Rmvc/Model/Util` for a utility shared across models. Keep feature-specific helpers under that feature. |
+| Application bridge | Keep the child’s bridge, parent contract and initialisation DTO together in `Rmvc/Bridge`. Pass data through the DTO. Keep delegates and closures out of initialisation payloads and command constructors. |
+
+Match each filename to its type. Physical folders can group related work while
+actors and commands share the application namespace. Keep the public surface
+small. An encoder, transport or file destination can have a service contract
+without becoming a mediated view.
+
 ## Start with a decision
 
 Before editing, trace one real operation. For a new app, sketch the smallest
@@ -248,6 +268,11 @@ needs a capability from another. Keep each application’s actors private.
 | Startup fails in a second test | The single runtime per process, including after failed initialisation. |
 
 ## Test the promise and hand it back
+
+Check names and locations against the [file checklist](#before-adding-a-file).
+Follow each changed contract through its implementation, registration and
+callers in every affected host. A build can pass with a misplaced class or
+a mismatched responsibility name.
 
 Choose checks that could falsify the specific behaviour. Build against the
 actual dependency and target. Pure domain rules can be tested without a facade.
